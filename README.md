@@ -2,6 +2,18 @@
 
 Gestor de capturas de pantalla para Windows. Lo mejor de ShareX, sin sus 200 opciones.
 
+**[Descargar el instalador para Windows](https://github.com/VictorAlonsoMarques/Capto/releases/latest)** (el instalador no está firmado: si SmartScreen avisa, «Más información» → «Ejecutar de todas formas»).
+
+![Biblioteca de capturas](docs/biblioteca.png)
+
+| Editor | Ocultar datos sensibles |
+|---|---|
+| ![Editor](docs/editor.png) | ![Datos ocultados](docs/ocultar.png) |
+
+| Flujos | Ajustes |
+|---|---|
+| ![Flujos](docs/flows.png) | ![Ajustes](docs/settings.png) |
+
 ## Flujos
 
 Un flujo es **qué capturar + qué hacer después**, con su atajo. Se gestionan en **Capto → Flujos**.
