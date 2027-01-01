@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<link rel="stylesheet" href="common.css">
+<style>
+  html, body { background: transparent; overflow: hidden; }
+  #wrap { position: absolute; inset: 0; display: flex; padding: 10px; }
+  #wrap.b { align-items: flex-end; }
+  #wrap.t { align-items: flex-start; }
+  #wrap.r { justify-content: flex-end; }
+  #t {
+    position: relative; width: 378px; display: flex; gap: 13px; padding: 11px 12px 14px 11px; border-radius: 16px;
+    background: var(--glass); border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+    box-shadow: 0 10px 28px #0000004d, 0 1px 3px #00000033; overflow: hidden; color: var(--text);
+    opacity: 0; transform: translateX(var(--from, 40px)) scale(.96);
+    transition: opacity .2s ease, transform .5s var(--spring);
+  }
+  #t.show { opacity: 1; transform: none; }
+  #t.leave { opacity: 0; transform: translateX(var(--from, 40px)) scale(.97); transition: opacity .18s ease, transform .25s ease-in; }
+  #thumb {
+    width: 104px; height: 70px; flex: none; border-radius: 10px; background: #000 center/cover no-repeat; cursor: grab; position: relative;
+    box-shadow: inset 0 0 0 1px #ffffff14, 0 2px 8px #0004; transition: transform .3s var(--spring), box-shadow .2s;
+  }
+  #thumb:hover { transform: scale(1.04) rotate(-1deg); box-shadow: inset 0 0 0 1px #ffffff24, 0 6px 16px #0006; }
+  #thumb:active { cursor: grabbing; transform: scale(.97); }
+  #thumb .play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
+  #thumb .play svg { width: 26px; height: 26px; filter: drop-shadow(0 1px 3px #000); }
+  #thumb .drag { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 0; text-align: center; font-size: 10px; font-weight: 600; color: #fff; background: linear-gradient(transparent, #000c); opacity: 0; transition: opacity .2s; }
+  #thumb:hover .drag { opacity: 1; }
+  .body { min-width: 0; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  .title { font-weight: 650; font-size: 13.5px; display: flex; align-items: center; gap: 7px; padding-right: 22px; }
+  .badge { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); flex: none; }
+  .badge svg { width: 13px; height: 13px; stroke-width: 2.6; stroke-dasharray: 24; stroke-dashoffset: 24; }
+  #t.show .badge svg { animation: draw .45s .12s var(--ease) forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  .err .badge { background: color-mix(in srgb, var(--danger) 20%, transparent); color: var(--danger); }
+  .info .badge { background: var(--accent-soft); color: var(--accent); }
+  .text { color: var(--muted); font-size: 12px; margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+  .acts { margin-top: 8px; display: flex; gap: 5px; }
+  .acts:empty { display: none; }
+  .acts .btn { height: 27px; padding: 0 9px; font-size: 12px; gap: 5px; border-radius: 8px; }
+  .acts .btn svg { width: 14px; height: 14px; }
+  #x { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border: 0; background: transparent; color: var(--faint); border-radius: 7px; cursor: pointer; display: grid; place-items: center; transition: background .15s, color .15s, transform .25s var(--spring); }
+  #x:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); transform: rotate(90deg); }
+  #x svg { width: 14px; height: 14px; }
+  #bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accent); transform-origin: left; opacity: .85; }
+  .nothumb #thumb { display: none; }
+  .swatch #thumb { cursor: default; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="t">
+    <div id="thumb"><span class="drag">Arrástrala</span></div>
+    <div class="body">
+      <div class="title"><span class="badge" id="ic"></span><span id="title"></span></div>
+      <div class="text" id="text"></div>
+      <div class="acts" id="acts"></div>
+    </div>
+    <button id="x"></button>
+    <div id="bar"></div>
+  </div>
+</div>
+<script src="icons.js"></script>
+<script src="theme.js"></script>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const t = $('#t'), bar = $('#bar');
+let data = null, timer = 0, anim = null, leaving = 0;
+$('#x').innerHTML = icon('close');
+
+function hide() {
+  clearTimeout(timer); if (anim) anim.pause();
+  t.classList.remove('show'); t.classList.add('leave');
+  clearTimeout(leaving); leaving = setTimeout(() => capto.send('toast:hide'), 260);
+}
+function run(ms) {
+  if (anim) anim.cancel();
+  anim = bar.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: ms, easing: 'linear', fill: 'forwards' });
+  anim.onfinish = hide;
+}
+
+capto.on('toast:out', () => { clearTimeout(timer); t.classList.remove('show'); });
+capto.on('toast:show', (d) => {
+  data = d;
+  clearTimeout(leaving);
+  const err = d.kind === 'error', info = d.kind === 'info';
+  const pos = d.pos || 'br';
+  $('#wrap').className = (pos[0] === 't' ? 't' : 'b') + ' ' + (pos[1] === 'l' ? 'l' : 'r');
+  t.style.setProperty('--from', pos[1] === 'l' ? '-40px' : '40px');
+  t.className = '';
+  void t.offsetWidth; // reinicia la animación de entrada
+  t.classList.toggle('err', err); t.classList.toggle('info', info);
+  t.classList.toggle('nothumb', !d.thumb && d.kind !== 'color');
+  t.classList.toggle('swatch', d.kind === 'color');
+  $('#ic').innerHTML = icon(err ? 'close' : info ? 'search' : 'check');
+  $('#title').textContent = d.title;
+  $('#text').textContent = d.text || '';
+  const th = $('#thumb');
+  th.style.backgroundImage = d.thumb ? `url(${d.thumb})` : '';
+  th.style.backgroundColor = d.kind === 'color' ? d.color : '#000';
+  th.querySelector('.play')?.remove();
+  if (d.kind === 'video') th.insertAdjacentHTML('afterbegin', `<div class="play">${icon('play')}</div>`);
+  th.draggable = !!d.id;
+  th.querySelector('.drag').style.display = d.id ? '' : 'none';
+  const A = (act, ic, label) => `<button class="btn" data-act="${act}">${icon(ic)}${label}</button>`;
+  $('#acts').innerHTML =
+    d.kind === 'capture' ? A('edit', 'edit', 'Editar') + A('pin', 'pin', 'Fijar') + A('redact', 'shield', 'Ocultar') + A('folder', 'folder', '')
+    : d.kind === 'video' ? A('open', 'play', 'Reproducir') + A('copyPath', 'link', 'Copiar ruta') + A('folder', 'folder', '')
+    : '';
+  requestAnimationFrame(() => t.classList.add('show'));
+  run((err ? 8 : d.kind === 'text' ? Math.max(6, d.secs) : d.secs || 5) * 1000);
+});
+t.addEventListener('mouseenter', () => anim && anim.pause());
+t.addEventListener('mouseleave', () => anim && anim.play());
+$('#x').addEventListener('click', hide);
+$('#thumb').addEventListener('click', () => { if (data && data.id) capto.send('toast:action', { action: 'edit', id: data.id }); });
+$('#thumb').addEventListener('dragstart', (e) => { e.preventDefault(); if (data && data.id) capto.send('drag:file', data.id); });
+$('#acts').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (b && data) capto.send('toast:action', { action: b.dataset.act, id: data.id });
+});
+
+// ---------- sonidos sintetizados (sin archivos) ----------
+let ac = null, master = null, wet = null;
+function audio(vol) {
+  if (!ac) {
+    ac = new AudioContext();
+    master = ac.createGain(); master.connect(ac.destination);
+    // eco suave para que las notas «respiren»
+    const d = ac.createDelay(1); d.delayTime.value = 0.13;
+    const fb = ac.createGain(); fb.gain.value = 0.28;
+    wet = ac.createGain(); wet.gain.value = 0.22;
+    wet.connect(d); d.connect(fb).connect(d); d.connect(master);
+  }
+  master.gain.value = Math.max(0, Math.min(1, vol));
+}
+// campanita: fundamental + armónicos que se apagan más rápido
+function bell(f, t0, dur = 0.6, vol = 0.22) {
+  const t = ac.currentTime + t0;
+  for (const [mult, g0, d0] of [[1, 1, 1], [2, 0.32, 0.55], [3.01, 0.12, 0.3]]) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(f * mult, t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol * g0, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur * d0);
+    o.connect(g); g.connect(master); g.connect(wet);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+}
+function tone(f, t0, dur, type = 'sine', vol = 0.12, f2) {
+  const t = ac.currentTime + t0;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur * 0.6);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+function shutter() {
+  // chasquido de obturador: ruido filtrado corto + clic grave
+  const n = ac.sampleRate * 0.09, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+  const s = ac.createBufferSource(); s.buffer = b;
+  const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.8;
+  const g = ac.createGain(); g.gain.value = 0.45;
+  s.connect(f).connect(g).connect(master); s.start();
+  tone(180, 0, 0.06, 'triangle', 0.1);
+}
+// ---------- biblioteca de sonidos ----------
+const C6 = 1046.5, E6 = 1318.5, G6 = 1568, C7 = 2093;
+const files = new Map(); // nombre -> AudioBuffer (recortado sin silencios)
+async function fileBuffer(name, stamp) {
+  const key = name + stamp;
+  if (files.has(key)) return files.get(key);
+  const data = await capto.invoke('sound:file', name);
+  if (!data) return null;
+  const buf = await ac.decodeAudioData(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
+  // se quitan los silencios del principio y del final para que suene en el instante
+  const ch = buf.getChannelData(0), th = 0.02;
+  let i0 = 0, i1 = ch.length - 1;
+  while (i0 < i1 && Math.abs(ch[i0]) < th) i0++;
+  while (i1 > i0 && Math.abs(ch[i1]) < th) i1--;
+  const out = { buf, start: Math.max(0, i0 / buf.sampleRate - 0.01), dur: (i1 - i0) / buf.sampleRate + 0.08 };
+  files.set(key, out);
+  return out;
+}
+function rasp(k) { // distorsión suave para una voz rasposa
+  const n = 1024, c = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const x = (i / n) * 2 - 1; c[i] = ((1 + k) * x) / (1 + k * Math.abs(x)); }
+  const w = ac.createWaveShaper(); w.curve = c; w.oversample = '2x'; return w;
+}
+async function playFile(name, stamp, fx) {
+  const f = await fileBuffer(name, stamp);
+  if (!f) return fx === 'peo' ? peo() : SOUNDS.melodia.shot();
+  const src = ac.createBufferSource(); src.buffer = f.buf;
+  let node = src;
+  if (fx === 'pirata') {
+    // voz más grave, rasposa y con un gruñido que hace vibrar la «r»
+    const rate = 0.84, now = ac.currentTime, len = f.dur / rate;
+    src.playbackRate.value = rate;
+    const body = ac.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 210; body.Q.value = 0.9; body.gain.value = 9;
+    const nasal = ac.createBiquadFilter(); nasal.type = 'peaking'; nasal.frequency.value = 1500; nasal.Q.value = 1.2; nasal.gain.value = -4;
+    const hi = ac.createBiquadFilter(); hi.type = 'lowpass'; hi.frequency.value = 4300;
+    const growl = ac.createGain(); growl.gain.value = 0.72;
+    const lfo = ac.createOscillator(); lfo.type = 'triangle'; lfo.frequency.value = 31;
+    const depth = ac.createGain(); depth.gain.value = 0.28;
+    lfo.connect(depth).connect(growl.gain);
+    const out = ac.createGain(); out.gain.value = 1.5;
+    src.connect(rasp(11)).connect(body).connect(nasal).connect(hi).connect(growl).connect(out);
+    out.connect(master); out.connect(wet);
+    lfo.start(now); lfo.stop(now + len + 0.1);
+    src.start(now, f.start, len);
+    return;
+  }
+  if (fx === 'peo') src.playbackRate.value = 0.94 + Math.random() * 0.12;
+  node.connect(master);
+  src.start(0, f.start, f.dur / src.playbackRate.value);
+}
+// peo: zumbido grave con aleteo irregular y un soplo de aire; nunca suena igual dos veces
+function peo() {
+  const t0 = ac.currentTime, dur = 0.5 + Math.random() * 0.4, f0 = 78 + Math.random() * 45;
+  const o = ac.createOscillator(); o.type = 'sawtooth';
+  o.frequency.setValueAtTime(f0 * 1.3, t0);
+  o.frequency.exponentialRampToValueAtTime(f0, t0 + 0.07);
+  o.frequency.linearRampToValueAtTime(f0 * (0.7 + Math.random() * 0.25), t0 + dur);
+  const wob = ac.createOscillator(); wob.type = 'square'; wob.frequency.value = 18 + Math.random() * 12;
+  const wobG = ac.createGain(); wobG.gain.value = f0 * 0.22;
+  wob.connect(wobG).connect(o.frequency);
+  const amp = ac.createGain(); amp.gain.value = 0.55;
+  const flut = ac.createOscillator(); flut.frequency.value = 27 + Math.random() * 10;
+  const flutG = ac.createGain(); flutG.gain.value = 0.45;
+  flut.connect(flutG).connect(amp.gain);
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 7;
+  lp.frequency.setValueAtTime(950, t0); lp.frequency.linearRampToValueAtTime(330, t0 + dur);
+  const env = ac.createGain();
+  env.gain.setValueAtTime(0, t0); env.gain.linearRampToValueAtTime(0.55, t0 + 0.015);
+  env.gain.setValueAtTime(0.5, t0 + dur * 0.72); env.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  o.connect(amp).connect(lp).connect(rasp(3)).connect(env).connect(master);
+  const n = Math.floor(ac.sampleRate * dur), nb = ac.createBuffer(1, n, ac.sampleRate), nd = nb.getChannelData(0);
+  for (let i = 0; i < n; i++) nd[i] = Math.random() * 2 - 1;
+  const ns = ac.createBufferSource(); ns.buffer = nb;
+  const nlp = ac.createBiquadFilter(); nlp.type = 'lowpass'; nlp.frequency.value = 520;
+  const ng = ac.createGain(); ng.gain.setValueAtTime(0.0001, t0); ng.gain.linearRampToValueAtTime(0.22, t0 + 0.03); ng.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  ns.connect(nlp).connect(ng).connect(master);
+  for (const x of [o, wob, flut, ns]) { x.start(t0); x.stop(t0 + dur + 0.05); }
+}
+const bellSet = { start: () => { bell(G6 / 2, 0, 0.4); bell(C6, 0.09, 0.6); }, stop: () => { bell(C6, 0, 0.4); bell(G6 / 2, 0.09, 0.7); } };
+const SOUNDS = {
+  pirata: { shot: () => playFile('pirata', ''), ...bellSet },
+  // uno de los tres peos al azar, con un pelín de variación de tono
+  peo: { shot: () => playFile(['peo', 'peo2', 'peo3'][Math.floor(Math.random() * 3)], '', 'peo'), ...bellSet },
+  melodia: { shot: () => { bell(C6, 0, 0.5, 0.2); bell(E6, 0.07, 0.5, 0.18); bell(G6, 0.14, 0.55, 0.17); bell(C7, 0.21, 0.8, 0.16); }, ...bellSet },
+  campana: { shot: () => { bell(1760, 0, 1.4, 0.24); bell(2637, 0.005, 0.9, 0.06); }, ...bellSet },
+  obturador: { shot: shutter, start: () => { tone(660, 0, 0.12); tone(990, 0.1, 0.16); }, stop: () => { tone(880, 0, 0.12); tone(587, 0.1, 0.18); } },
+  moneda: { shot: () => { tone(988, 0, 0.09, 'square', 0.08); tone(1319, 0.08, 0.35, 'square', 0.08); }, ...bellSet },
+  burbuja: { shot: () => { tone(320, 0, 0.14, 'sine', 0.25, 1400); tone(700, 0.06, 0.1, 'sine', 0.1, 1800); }, ...bellSet },
+  laser: { shot: () => tone(1900, 0, 0.28, 'sawtooth', 0.07, 180), ...bellSet },
+  suave: { shot: () => tone(620, 0, 0.16, 'sine', 0.2, 980), start: () => tone(520, 0, 0.18, 'sine', 0.18, 880), stop: () => tone(880, 0, 0.2, 'sine', 0.18, 520) },
+  clic: { shot: () => tone(2200, 0, 0.025, 'square', 0.06), ...bellSet },
+  propio: { shot: (m) => playFile('propio', m.stamp), ...bellSet },
+};
+let acIdle = 0;
+function releaseAudio() {
+  clearTimeout(acIdle);
+  acIdle = setTimeout(() => { if (ac) { ac.close().catch(() => {}); ac = null; master = null; wet = null; } }, 6000);
+}
+capto.on('sound', async (m) => {
+  releaseAudio();
+  try {
+    if (typeof m === 'string') m = { kind: m, style: 'pirata', vol: 0.7 };
+    audio(m.vol);
+    if (ac.state === 'suspended') await ac.resume();
+    const set = SOUNDS[m.style] || SOUNDS.pirata;
+    await (set[m.kind] || set.shot)(m);
+  } catch { /* sin audio */ }
+});
+</script>
+</body>
+</html>

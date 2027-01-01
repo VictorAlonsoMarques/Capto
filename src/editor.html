@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob:">
+<title>Capto · Editor</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  /* ---------- pestañas ---------- */
+  header {
+    height: 46px; flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 0 150px 0 12px;
+    background: var(--bg-2); -webkit-app-region: drag;
+  }
+  .logo { width: 20px; height: 20px; border-radius: 5px; align-self: center; }
+  #tabs { position: relative; display: flex; align-items: flex-end; gap: 2px; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-app-region: no-drag; padding-top: 6px; }
+  #tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    position: relative; flex: none; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 8px 0 6px; max-width: 210px;
+    border-radius: 10px 10px 0 0; color: var(--muted); cursor: pointer; transition: background .18s, color .18s;
+    animation: tabIn .35s var(--spring);
+  }
+  @keyframes tabIn { from { opacity: 0; transform: translateY(8px) scale(.94); } }
+  .tab:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+  .tab.on { background: var(--panel); color: var(--text); box-shadow: 0 -1px 0 var(--line) inset; }
+  .tab.on::before, .tab.on::after { content: ''; position: absolute; bottom: 0; width: 10px; height: 10px; background: radial-gradient(circle at var(--c), transparent 9.5px, var(--panel) 10px); }
+  .tab.on::before { left: -10px; --c: 0 0; } .tab.on::after { right: -10px; --c: 100% 0; }
+  .tab img { width: 34px; height: 24px; object-fit: cover; border-radius: 5px; flex: none; background: #000; box-shadow: 0 0 0 1px #ffffff14; }
+  .tab span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+  .tab .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; transform: scale(0); transition: transform .3s var(--spring); }
+  .tab.dirty .dot { transform: scale(1); }
+  .tab .x { width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--faint); display: grid; place-items: center; cursor: pointer; flex: none; opacity: 0; transition: opacity .15s, background .15s, color .15s, transform .25s var(--spring); }
+  .tab:hover .x, .tab.on .x { opacity: 1; }
+  .tab .x:hover { background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); transform: rotate(90deg); }
+  .tab .x svg { width: 13px; height: 13px; }
+  .tab.new { animation: tabIn .35s var(--spring), glow 1.2s ease 2; }
+  @keyframes glow { 50% { box-shadow: 0 0 0 2px var(--accent) inset; } }
+  .tab.closing { animation: tabOut .22s var(--ease) forwards; }
+  @keyframes tabOut { to { opacity: 0; max-width: 0; padding: 0; transform: scale(.9); } }
+  #count { align-self: center; color: var(--faint); font-size: 12px; white-space: nowrap; -webkit-app-region: drag; }
+
+  /* ---------- barra de propiedades ---------- */
+  #props { height: 46px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .group { position: relative; display: flex; align-items: center; gap: 1px; padding: 3px; border-radius: 11px; background: var(--bg-2); border: 1px solid var(--line); }
+  .tool { position: relative; z-index: 1; width: 34px; height: 32px; border: 0; background: transparent; border-radius: 8px; display: grid; place-items: center; cursor: pointer; color: var(--muted); transition: color .2s, background .15s, transform .25s var(--spring); }
+  .tool:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .tool:active { transform: scale(.88); }
+  .tool svg { width: 18px; height: 18px; }
+  .tool:disabled { opacity: .3; pointer-events: none; }
+  .sw { width: 22px; height: 22px; border-radius: 50%; border: 0; cursor: pointer; padding: 0; box-shadow: inset 0 0 0 1px #0003; transition: transform .25s var(--spring), box-shadow .2s; }
+  .sw:hover { transform: scale(1.15); }
+  .sw.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); transform: scale(1.08); }
+  .colors { display: flex; gap: 6px; align-items: center; transition: opacity .2s, filter .2s; }
+  .custom { position: relative; width: 22px; height: 22px; border-radius: 50%; overflow: hidden; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); cursor: pointer; transition: transform .25s var(--spring); }
+  .custom:hover { transform: scale(1.15); }
+  .custom input { position: absolute; inset: -6px; opacity: 0; cursor: pointer; }
+  .prop { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; transition: opacity .2s, filter .2s; }
+  .off { opacity: .3; pointer-events: none; filter: grayscale(1); }
+  .prop input[type=range] { width: 96px; }
+  .prop .val { width: 34px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .tg { height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line-2); background: transparent; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; transition: all .2s var(--ease); }
+  .tg:hover { color: var(--text); border-color: var(--faint); }
+  .tg.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .tg svg { width: 16px; height: 16px; }
+  .vsep { width: 1px; height: 24px; background: var(--line); }
+  .spacer { flex: 1; }
+
+  /* ---------- herramientas (fila bajo las pestañas) ---------- */
+  #work { flex: 1; display: flex; min-height: 0; }
+  #tbar { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #tools .ind { position: absolute; left: 0; top: 0; width: 36px; height: 34px; border-radius: 9px; background: var(--accent); box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 45%, transparent); transition: transform .4s var(--spring); }
+  #tools .tool { width: 36px; height: 34px; border-radius: 9px; }
+  #tools .tool.on { color: var(--accent-ink); background: transparent; }
+  #tools .tool svg { width: 19px; height: 19px; }
+  .gsep { width: 1px; height: 20px; background: var(--line-2); margin: 0 4px; flex: none; }
+
+  #stage { flex: 1; position: relative; overflow: hidden; background: var(--bg-2); background-image: radial-gradient(color-mix(in srgb, var(--text) 7%, transparent) 1px, transparent 1px); background-size: 18px 18px; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transform: scale(.985); transition: opacity .25s ease, transform .4s var(--spring); }
+  #stage.ready #cv { opacity: 1; transform: none; }
+  #txt {
+    position: absolute; display: none; background: transparent; border: 1px dashed var(--accent); outline: 0; resize: none; overflow: hidden;
+    padding: 0; margin: 0; font-weight: 600; font-family: "Segoe UI", sans-serif; line-height: 1.25; white-space: pre; min-width: 20px; border-radius: 3px;
+  }
+  #status {
+    position: absolute; left: 50%; bottom: 16px; transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+    padding: 9px 15px; border-radius: 11px; background: var(--glass); border: 1px solid var(--line-2); box-shadow: var(--shadow);
+    font-size: 12.5px; white-space: nowrap; display: flex; align-items: center; gap: 8px; transition: opacity .2s, transform .4s var(--spring);
+  }
+  #status.show { opacity: 1; transform: translate(-50%, 0); }
+  #status.ok svg { color: var(--ok); }
+  #status svg { width: 16px; height: 16px; color: var(--accent); }
+  .spin { width: 14px; height: 14px; border: 2px solid var(--line-2); border-top-color: var(--accent); border-radius: 50%; animation: sp .7s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+
+  /* ---------- botones de abajo ---------- */
+  footer { height: 58px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--panel); border-top: 1px solid var(--line); }
+  #zoom { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; width: 52px; height: 30px; text-align: center; border: 0; background: transparent; border-radius: 8px; cursor: pointer; }
+  #zoom:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+  .split { display: inline-flex; border-radius: 9px; transition: transform .25s var(--spring); }
+  .split .btn:first-child { border-radius: 9px 0 0 9px; border-right-width: 0; }
+  .split .btn.more { border-radius: 0 9px 9px 0; width: 28px; padding: 0; border-left: 1px solid var(--line); }
+  .split .btn.more svg { width: 14px; height: 14px; transition: transform .3s var(--spring); }
+  .split.open .btn.more svg { transform: rotate(180deg); }
+  .btn.toggled { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .split .btn.toggled + .btn.more { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); border-left-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .fsep { width: 1px; height: 26px; background: var(--line); margin: 0 4px; }
+  #done { padding: 0 14px 0 12px; }
+  #done kbd { background: #0000001f; border-color: #00000026; color: inherit; opacity: .75; margin-left: 2px; }
+
+  .pop {
+    position: absolute; bottom: 66px; z-index: 30; width: 320px; padding: 14px; border-radius: 14px;
+    background: var(--panel); border: 1px solid var(--line-2); box-shadow: var(--shadow);
+    opacity: 0; transform: translateY(8px) scale(.97); transform-origin: bottom center; pointer-events: none;
+    transition: opacity .15s ease, transform .3s var(--spring);
+  }
+  .pop.show { opacity: 1; transform: none; pointer-events: auto; }
+  .pop.top { bottom: auto; transform: translateY(-8px) scale(.97); transform-origin: top center; }
+  .pop.top.show { transform: none; }
+  #popInsert .btn { width: 100%; justify-content: flex-start; margin-top: 6px; }
+  .ins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .ins button { aspect-ratio: 4 / 3; padding: 0; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; background: #000; cursor: pointer; transition: transform .25s var(--spring), border-color .2s; }
+  .ins button:hover { transform: scale(1.06); border-color: var(--accent); }
+  .ins img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ctx { display: inline-flex; gap: 8px; }
+  #stage.drop { box-shadow: inset 0 0 0 3px var(--accent); }
+  .pop h4 { margin: 0 0 10px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .pop .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; color: var(--muted); font-size: 12px; }
+  .pop .row > span:first-child { width: 70px; }
+  .pop .row input[type=range] { flex: 1; }
+  .bgs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; margin-bottom: 4px; }
+  .bgs button { aspect-ratio: 1; border-radius: 8px; border: 0; cursor: pointer; box-shadow: inset 0 0 0 1px #0003; transition: transform .25s var(--spring), box-shadow .2s; }
+  .bgs button:hover { transform: scale(1.1); }
+  .bgs button.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+  .bgs .tr { background: repeating-conic-gradient(#888 0 25%, #ccc 0 50%) 0 0 / 10px 10px; }
+  .pop .note { color: var(--faint); font-size: 11.5px; margin-top: 8px; line-height: 1.4; }
+  .pop .seg { width: 100%; }
+  .pop .seg button { flex: 1; justify-content: center; }
+</style>
+</head>
+<body>
+<header>
+  <img class="logo" src="../res/icon-64.png" alt="">
+  <div id="tabs"></div>
+  <div class="spacer"></div>
+  <span id="count"></span>
+</header>
+<div id="tbar">
+  <div class="group" id="tools"><span class="ind" id="ind"></span></div>
+  <div class="spacer"></div>
+  <button class="tg tip" id="insert" data-tip="También con Ctrl+V o arrastrándola aquí"></button>
+  <div class="group" id="xform"><button class="tool tip" id="rotl" data-tip="Girar a la izquierda"></button>
+    <button class="tool tip" id="rotr" data-tip="Girar a la derecha"></button>
+    <button class="tool tip" id="flip" data-tip="Voltear"></button></div>
+  <div class="group" id="hist"><button class="tool tip" id="undo" data-tip="Deshacer (Ctrl+Z)"></button>
+    <button class="tool tip" id="redo" data-tip="Rehacer (Ctrl+Y)"></button></div>
+</div>
+<div id="props">
+  <div class="colors" id="colors"></div>
+  <div class="vsep"></div>
+  <label class="prop" id="pSize"><span>Tamaño</span><input type="range" id="size" min="1" max="10" step="1"><span class="val" id="sizeV"></span></label>
+  <label class="prop" id="pOp"><span>Opacidad</span><input type="range" id="op" min="10" max="100" step="5"><span class="val" id="opV"></span></label>
+  <button class="tg tip" id="fill" data-tip="Relleno suave"></button>
+  <button class="tg tip" id="dash" data-tip="Línea discontinua"></button>
+  <button class="tg tip" id="head" data-tip="Punta en los dos extremos"></button>
+  <span class="ctx" id="imgTools"><button class="tg tip" id="imRight" data-tip="A la derecha de la captura, ampliando el lienzo"></button><button class="tg tip" id="imBelow" data-tip="Debajo de la captura, ampliando el lienzo"></button><button class="tg tip" id="imFront" data-tip="Encima de las demás imágenes"></button></span>
+  <span class="ctx" id="cropTools"><button class="tg tip" id="trimb" data-tip="Recorta el margen de color liso que sobre"></button><button class="tg tip" id="grow" data-tip="25 px más por cada lado, en blanco"></button></span>
+</div>
+<div id="work">
+  <div id="stage"><canvas id="cv"></canvas><textarea id="txt" spellcheck="false"></textarea><div id="status"></div></div>
+</div>
+<footer>
+  <button class="btn ghost icon tip up" id="zout" data-tip="Alejar (Ctrl −)"></button>
+  <button id="zoom" class="tip up" data-tip="Tamaño real (Ctrl+1)">100%</button>
+  <button class="btn ghost icon tip up" id="zin" data-tip="Acercar (Ctrl +)"></button>
+  <button class="btn ghost icon tip up" id="zfit" data-tip="Ajustar a la ventana (Ctrl+0)"></button>
+  <div class="spacer"></div>
+  <div class="split" id="spRedact"><button class="btn tip up" id="redact" data-tip="Busca y tapa datos sensibles (Ctrl+R)"></button><button class="btn more" id="redactMore" title="Opciones"></button></div>
+  <div class="split" id="spBeauty"><button class="btn tip up" id="beauty" data-tip="Fondo, margen y sombra"></button><button class="btn more" id="beautyMore" title="Opciones"></button></div>
+  <span class="fsep"></span>
+  <button class="btn tip up" id="pinb" data-tip="Dejarla flotando encima de todo"></button>
+  <button class="btn tip up" id="saveas" data-tip="Elegir dónde guardarla (Ctrl+Mayús+S)"></button>
+  <button class="btn tip up" id="copy" data-tip="Copiar al portapapeles (Ctrl+C)"></button>
+  <button class="btn primary tip up" id="done" data-tip="Guarda en la carpeta, copia y cierra"></button>
+</footer>
+
+<div class="pop top" id="popInsert">
+  <h4 id="hInsert"></h4>
+  <button class="btn" id="insPaste"></button>
+  <button class="btn" id="insFile"></button>
+  <div class="note" style="margin:10px 0 6px">O una captura reciente, tal y como quedó:</div>
+  <div class="ins" id="insList"></div>
+  <button class="btn ghost" id="insOpen" style="margin-top:10px"></button>
+  <input type="file" id="insInput" accept="image/*" multiple hidden>
+</div>
+<div class="pop" id="popRedact">
+  <h4 id="hRedact"></h4>
+  <div class="row"><span>Rigor</span><div class="seg" id="segLevel"><button data-v="basico">Básico</button><button data-v="normal">Normal</button><button data-v="estricto">Estricto</button></div></div>
+  <div class="row"><span>Cómo tapar</span><div class="seg" id="segStyle"><button data-v="pixel">Pixelar</button><button data-v="blur">Difuminar</button><button data-v="solid">Tapar</button></div></div>
+  <div class="note" id="redactNote"></div>
+  <button class="btn primary" id="runRedact" style="width:100%;margin-top:12px"></button>
+</div>
+<div class="pop" id="popBeauty">
+  <h4 id="hBeauty"></h4>
+  <div class="bgs" id="bgs"></div>
+  <div class="row"><span>Margen</span><input type="range" id="bPad" min="0" max="100"></div>
+  <div class="row"><span>Esquinas</span><input type="range" id="bRad" min="0" max="100"></div>
+  <div class="row"><span>Sombra</span><button class="switch" id="bShadow"></button><span style="flex:1"></span><button class="btn ghost" id="bOff">Quitar</button></div>
+</div>
+<script src="icons.js"></script>
+<script src="theme.js"></script>
+<script src="redact.js"></script>
+<script src="render.js"></script>
+<script src="editor.js"></script>
+</body>
+</html>

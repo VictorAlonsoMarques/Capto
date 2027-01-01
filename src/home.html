@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:; media-src file:">
+<title>Capto</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<aside id="side">
+  <div class="brand"><img src="../res/icon-64.png" alt=""><span>Capto</span></div>
+  <button class="btn primary big" id="bCap"></button>
+  <div class="quick">
+    <button class="btn tip" id="bRec" data-tip="Grabar"></button>
+    <button class="btn tip" id="bOcr" data-tip="Copiar texto"></button>
+    <button class="btn tip" id="bScr" data-tip="Pantalla completa"></button>
+    <button class="btn tip" id="bPag" data-tip="Página entera"></button>
+    <button class="btn tip" id="bCol" data-tip="Cuentagotas"></button>
+  </div>
+  <nav id="nav">
+    <span class="navind" id="navind"></span>
+    <div class="nlabel">Biblioteca</div>
+    <a data-sec="library" data-filter="all"><span class="ic" data-i="grid"></span>Todo<em id="cAll"></em></a>
+    <a data-sec="library" data-filter="image"><span class="ic" data-i="image"></span>Imágenes<em id="cImg"></em></a>
+    <a data-sec="library" data-filter="video"><span class="ic" data-i="video"></span>Vídeos<em id="cVid"></em></a>
+    <a data-sec="library" data-filter="fav"><span class="ic" data-i="star"></span>Favoritos<em id="cFav"></em></a>
+    <div class="nlabel">Herramientas</div>
+    <a data-sec="flows"><span class="ic" data-i="bolt"></span>Flujos</a>
+    <a data-sec="settings"><span class="ic" data-i="sliders"></span>Ajustes</a>
+  </nav>
+  <div class="foot" id="foot"></div>
+</aside>
+<section id="main">
+  <header id="top">
+    <h1 id="title"></h1>
+    <div class="search" id="searchBox"><span id="sic"></span><input id="q" placeholder="Busca por el texto que hay dentro de las capturas…" autocomplete="off"><kbd>Ctrl F</kbd></div>
+    <button class="btn icon ghost tip" id="themeBtn"></button>
+    <div class="seg" id="sizeSeg"><button data-v="s" class="tip" data-tip="Pequeñas"><span class="dot s"></span></button><button data-v="m" class="tip" data-tip="Medianas"><span class="dot m"></span></button><button data-v="l" class="tip" data-tip="Grandes"><span class="dot l"></span></button></div>
+  </header>
+  <div id="views">
+    <div class="view" id="v-library"></div>
+    <div class="view" id="v-flows"></div>
+    <div class="view" id="v-settings"></div>
+  </div>
+</section>
+
+<div id="drawer">
+  <div class="dhead"><h2 id="dTitle">Flujo</h2><button class="btn ghost icon" id="dClose"></button></div>
+  <div class="dbody" id="dBody"></div>
+  <div class="dfoot">
+    <button class="btn danger" id="dDel"></button>
+    <button class="btn" id="dDup"></button>
+    <span style="flex:1"></span>
+    <button class="btn" id="dTest"></button>
+    <button class="btn primary" id="dSave"></button>
+  </div>
+</div>
+<div id="scrim"></div>
+<script src="icons.js"></script>
+<script src="theme.js"></script>
+<script src="home.js"></script>
+</body>
+</html>

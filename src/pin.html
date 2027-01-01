@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:">
+<title>Capto · Fijada</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: move; user-select: none; }
+  img { width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
+  body::after { content: ''; position: fixed; inset: 0; border: 1px solid #ff6a3d; pointer-events: none; opacity: 0; transition: opacity .15s; }
+  body:hover::after { opacity: .9; }
+</style>
+</head>
+<body>
+<img id="img" alt="">
+<script>
+'use strict';
+// Arrastrar = mover · Rueda = zoom · Ctrl+Rueda = opacidad · Doble clic / Esc = cerrar · Clic derecho = menú
+(async () => {
+  const png = await capto.invoke('pin:get');
+  document.getElementById('img').src = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
+})();
+addEventListener('mousedown', (e) => { if (e.button === 0) capto.send('pin:drag', true); });
+addEventListener('mouseup', () => capto.send('pin:drag', false));
+addEventListener('blur', () => capto.send('pin:drag', false));
+addEventListener('dblclick', () => capto.send('pin:close'));
+addEventListener('contextmenu', (e) => { e.preventDefault(); capto.send('pin:menu'); });
+addEventListener('wheel', (e) => {
+  const dir = e.deltaY < 0 ? 1 : -1;
+  capto.send(e.ctrlKey ? 'pin:opacity' : 'pin:zoom', dir);
+}, { passive: true });
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') capto.send('pin:close');
+  if (e.key === '0') capto.send('pin:reset');
+});
+</script>
+</body>
+</html>

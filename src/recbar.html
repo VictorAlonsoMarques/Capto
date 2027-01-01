@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'">
+<link rel="stylesheet" href="common.css">
+<style>
+  html, body { background: transparent; overflow: hidden; }
+  #b {
+    position: absolute; inset: 4px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 14px; border-radius: 14px;
+    background: rgba(20, 21, 26, .97); border: 1px solid #ffffff1f; -webkit-app-region: drag; color: #ecedf0;
+    box-shadow: 0 6px 18px #0007; animation: in .45s var(--spring);
+  }
+  @keyframes in { from { opacity: 0; transform: translateY(10px) scale(.92); } }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 0 #e5484d88; animation: pulse 1.4s ease-out infinite; }
+  .paused .dot { animation: none; background: #7d818b; box-shadow: none; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 #e5484d99; } 100% { box-shadow: 0 0 0 9px #e5484d00; } }
+  #time { font: 650 15px var(--font); font-variant-numeric: tabular-nums; margin: 0 auto 0 6px; min-width: 56px; }
+  .btn { -webkit-app-region: no-drag; height: 34px; border: 0; background: transparent; color: inherit; }
+  .btn:hover { background: #ffffff16; box-shadow: none; }
+  .btn.stop { background: #e5484d; color: #fff; font-weight: 600; }
+  .btn.stop:hover { background: #f0585d; box-shadow: 0 4px 14px #e5484d66; }
+  .btn svg { width: 16px; height: 16px; }
+  .saving .btn, .preparing #pause, .preparing #stop { display: none; }
+  .preparing .dot { background: var(--accent); animation: blink 1s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .3; } }
+  .saving .dot { background: var(--accent); animation: spin 1s linear infinite; border-radius: 3px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="b">
+  <span class="dot"></span><span id="time">0:00</span>
+  <button class="btn icon tip up" id="pause" data-tip="Pausar"></button>
+  <button class="btn stop" id="stop"></button>
+  <button class="btn icon tip up" id="cancel" data-tip="Descartar"></button>
+</div>
+<script src="icons.js"></script>
+<script src="theme.js"></script>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+let st = null;
+$('#pause').innerHTML = icon('pause');
+$('#stop').innerHTML = icon('stop') + 'Detener';
+$('#cancel').innerHTML = icon('close');
+const fmt = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function tick() {
+  if (!st) return;
+  const now = st.paused ? st.pausedAt : Date.now();
+  $('#time').textContent = fmt(now - st.started - st.pausedTotal);
+}
+setInterval(tick, 250);
+capto.on('rec:state', (s) => {
+  st = s;
+  document.body.classList.remove('preparing');
+  document.body.classList.toggle('paused', !!s.paused);
+  $('#pause').innerHTML = icon(s.paused ? 'play' : 'pause');
+  $('#pause').dataset.tip = s.paused ? 'Continuar' : 'Pausar';
+  tick();
+});
+capto.on('rec:preparing', () => { document.body.classList.add('preparing'); $('#time').textContent = 'Preparando…'; });
+capto.on('rec:saving', () => { document.body.classList.add('saving'); $('#time').textContent = 'Guardando…'; });
+$('#pause').onclick = () => capto.send('rec:pause');
+$('#stop').onclick = () => capto.send('rec:stop');
+$('#cancel').onclick = () => capto.send('rec:cancel');
+</script>
+</body>
+</html>

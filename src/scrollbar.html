@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'">
+<link rel="stylesheet" href="common.css">
+<style>
+  html, body { background: transparent; overflow: hidden; }
+  #b { position: absolute; inset: 6px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 16px; border-radius: 15px; background: rgba(20, 21, 26, .97); border: 1px solid #ffffff1f; color: #ecedf0; box-shadow: 0 6px 18px #0007; }
+  #b svg { width: 20px; height: 20px; color: var(--accent); animation: d 1s ease-in-out infinite; flex: none; }
+  @keyframes d { 50% { transform: translateY(4px); } }
+  b { display: block; font-size: 13px; } small { color: #a4a8b3; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .btn { margin-left: auto; color: inherit; background: #ffffff14; border: 0; }
+</style>
+</head>
+<body>
+<div id="b"><span id="ic"></span><div><b>Capturando la página…</b><small id="n">No muevas el ratón</small></div><button class="btn" id="stop">Terminar · Esc</button></div>
+<script src="icons.js"></script>
+<script src="theme.js"></script>
+<script>
+'use strict';
+document.getElementById('ic').innerHTML = icon('scroll');
+document.getElementById('stop').onclick = () => capto.send('scroll:stop');
+capto.on('scroll:rows', (n) => { document.getElementById('n').textContent = n.toLocaleString('es-ES') + ' px de alto'; });
+</script>
+</body>
+</html>

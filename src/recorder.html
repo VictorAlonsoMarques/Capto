@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; media-src 'self' blob: mediastream:">
+<title>Capto · Grabador</title>
+</head>
+<body>
+<script>
+'use strict';
+// Grabador oculto: captura el monitor, recorta la región y la graba en MP4 (H.264) si el sistema lo permite.
+// Recorte sin lienzo (VideoFrame + MediaStreamTrackGenerator) y, si no está disponible, con un <canvas>.
+// La ventana se precarga oculta y espera a «rec:go»: al pulsar Grabar empieza al instante.
+capto.on('rec:go', async (cfg) => {
+  const cleanup = [];
+  try {
+    let stream;
+    try {
+      const T = performance.now(); window.__t = (m) => capto.send('rec:log', 'T+' + Math.round(performance.now() - T) + ' ms ' + m);
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: cfg.fps } }, audio: cfg.sys });
+      __t('getDisplayMedia');
+    } catch (e) {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: cfg.sourceId, maxWidth: Math.round(cfg.bounds.width * cfg.scale), maxHeight: Math.round(cfg.bounds.height * cfg.scale), maxFrameRate: cfg.fps } },
+      });
+    }
+    cleanup.push(() => stream.getTracks().forEach((t) => t.stop()));
+    const vtrack = stream.getVideoTracks()[0];
+    const settings = vtrack.getSettings();
+    // la geometría sale de los fotogramas reales: el tamaño que anuncia la pista puede no coincidir (p. ej. 1082 en vez de 1080)
+    const evenDown = (v) => Math.max(0, Math.floor(v / 2) * 2);
+    const evenSize = (v) => Math.max(2, Math.floor(v / 2) * 2);
+    let sx = 0, sy = 0, cw = 2, ch = 2;
+    const fit = (fw, fh) => {
+      const k = fw / cfg.bounds.width;
+      sx = evenDown(cfg.rect.x * k); sy = evenDown(cfg.rect.y * k);
+      cw = evenSize(Math.min(cfg.rect.w * k, fw - sx)); ch = evenSize(Math.min(cfg.rect.h * k, fh - sy));
+    };
+
+    const out = new MediaStream();
+    let thumb = null;
+    const thumbCanvas = document.createElement('canvas');
+    const takeThumb = (src) => {
+      const tw = Math.min(640, cw), th = Math.round(ch * (tw / cw));
+      thumbCanvas.width = tw; thumbCanvas.height = th;
+      thumbCanvas.getContext('2d').drawImage(src, sx, sy, cw, ch, 0, 0, tw, th);
+      thumb = thumbCanvas.toDataURL('image/jpeg', 0.85);
+    };
+
+    let path = 'canvas';
+    if (window.MediaStreamTrackProcessor && window.MediaStreamTrackGenerator) {
+      // recorte sin lienzo: se prueba con el primer fotograma y, si falla, se usa el lienzo
+      const proc = new MediaStreamTrackProcessor({ track: vtrack.clone() });
+      const reader = proc.readable.getReader();
+      const first = (await reader.read()).value;
+      window.__t && __t('primer fotograma');
+      fit(first.visibleRect.width, first.visibleRect.height);
+      let ok = true;
+      try { new VideoFrame(first, { visibleRect: { x: sx + first.visibleRect.x, y: sy + first.visibleRect.y, width: cw, height: ch } }).close(); } catch (e) { ok = false; capto.send('rec:log', 'recorte directo no disponible: ' + e.message); }
+      if (ok) {
+        path = 'frames';
+        const gen = new MediaStreamTrackGenerator({ kind: 'video' });
+        const writer = gen.writable.getWriter();
+        let n = 0, fails = 0;
+        // Windows solo manda fotogramas cuando algo cambia: con la pantalla quieta se repite el último
+        // a la cadencia elegida, para que el codificador siempre tenga material y el vídeo dure lo que debe
+        takeThumb(first); // con la pantalla quieta puede no llegar otro fotograma
+        let last = null, lastAt = 0, lastTs = 0, busy = Promise.resolve();
+        const push = (frame) => { busy = busy.then(() => writer.write(frame)).catch(() => {}).then(() => frame.close()); return busy; };
+        const keep = (c) => { if (last) last.close(); last = c.clone(); lastAt = performance.now(); lastTs = c.timestamp; };
+        const filler = setInterval(() => {
+          if (!last || performance.now() - lastAt < (1000 / cfg.fps) * 1.5) return;
+          const ts = lastTs + (performance.now() - lastAt) * 1000;
+          const c = new VideoFrame(last, { timestamp: ts });
+          lastAt = performance.now(); lastTs = ts;
+          push(c);
+        }, 1000 / cfg.fps);
+        cleanup.push(() => { clearInterval(filler); if (last) last.close(); last = null; });
+        (async () => {
+          let f = first;
+          for (;;) {
+            try {
+              if (n++ === 2) takeThumb(f);
+              const vr = f.visibleRect;
+              const c = new VideoFrame(f, { visibleRect: { x: vr.x + sx, y: vr.y + sy, width: Math.min(cw, vr.width - sx), height: Math.min(ch, vr.height - sy) }, displayWidth: cw, displayHeight: ch });
+              keep(c);
+              await push(c);
+            } catch (e) { if (fails++ === 0) capto.send('rec:log', 'fotograma descartado: ' + e.message); }
+            f.close();
+            const r = await reader.read();
+            if (r.done) break;
+            f = r.value;
+          }
+        })();
+        cleanup.push(() => reader.cancel().catch(() => {}));
+        out.addTrack(gen);
+      } else { first.close(); reader.cancel().catch(() => {}); }
+    }
+    if (path === 'canvas') {
+      const v = document.createElement('video');
+      v.muted = true; v.srcObject = new MediaStream([vtrack]);
+      await v.play();
+      fit(v.videoWidth, v.videoHeight);
+      const canvas = document.createElement('canvas');
+      canvas.width = cw; canvas.height = ch;
+      const c = canvas.getContext('2d', { alpha: false });
+      const t = setInterval(() => c.drawImage(v, sx, sy, cw, ch, 0, 0, cw, ch), 1000 / cfg.fps);
+      cleanup.push(() => clearInterval(t));
+      setTimeout(() => takeThumb(v), 300);
+      out.addTrack(canvas.captureStream(cfg.fps).getVideoTracks()[0]);
+    }
+
+    // audio: sonido del PC y/o micrófono (mezclados si hay los dos)
+    const sources = [];
+    if (stream.getAudioTracks().length) sources.push(new MediaStream(stream.getAudioTracks()));
+    if (cfg.mic) {
+      try {
+        const m = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        cleanup.push(() => m.getTracks().forEach((t) => t.stop()));
+        sources.push(m);
+      } catch (e) { /* sin micrófono: se graba sin él */ }
+    }
+    if (sources.length === 1) out.addTrack(sources[0].getAudioTracks()[0]);
+    else if (sources.length > 1) {
+      const actx = new AudioContext();
+      const dest = actx.createMediaStreamDestination();
+      for (const s of sources) actx.createMediaStreamSource(s).connect(dest);
+      out.addTrack(dest.stream.getAudioTracks()[0]);
+      cleanup.push(() => actx.close());
+    }
+    const audio = out.getAudioTracks().length > 0;
+    const types = audio
+      ? ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
+      : ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+    const mimeType = types.find((t) => MediaRecorder.isTypeSupported(t));
+    const q = cfg.quality === 'normal' ? 0.07 : cfg.quality === 'maxima' ? 0.2 : 0.12;
+    const bps = Math.round(Math.min(30e6, Math.max(2e6, cw * ch * cfg.fps * q)));
+    const mr = new MediaRecorder(out, { mimeType, videoBitsPerSecond: bps });
+    const chunks = [];
+    mr.onerror = (e) => capto.send('rec:error', 'Error del grabador: ' + (e.error && e.error.message || 'desconocido'));
+    mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    mr.onstop = async () => {
+      cleanup.forEach((f) => { try { f(); } catch { /* */ } });
+      const blob = new Blob(chunks, { type: mimeType });
+      try {
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        await capto.invoke('rec:save', { buf, ext: (mr.mimeType || mimeType || '').startsWith('video/mp4') ? 'mp4' : 'webm', thumb, w: cw, h: ch, extra });
+      } catch (e) { capto.send('rec:error', 'No se ha podido guardar: ' + (e.message || e)); }
+    };
+    // si se desconecta el monitor que se graba, se guarda lo que haya
+    vtrack.addEventListener('ended', () => { capto.send('rec:log', 'la pantalla ha dejado de estar disponible'); capto.send('rec:stop'); });
+    // el codificador de Windows tarda hasta un par de segundos en dar los primeros datos: si se detiene antes, el vídeo
+    // sale vacío y se pierde. Se sigue grabando ese instante de más hasta que haya algo que guardar
+    let stopping = false, extra = 0;
+    capto.on('rec:stop', async () => {
+      if (stopping || mr.state === 'inactive') return;
+      stopping = true;
+      const t = performance.now(), size = () => chunks.reduce((n, c) => n + c.size, 0);
+      if (size() < 2000) {
+        if (mr.state === 'paused') mr.resume();
+        while (mr.state === 'recording' && size() < 2000 && performance.now() - t < 10000) { await new Promise((r) => setTimeout(r, 150)); if (mr.state === 'recording') mr.requestData(); }
+        extra = performance.now() - t;
+        capto.send('rec:log', 'grabación corta: se ha esperado al codificador ' + Math.round(extra) + ' ms');
+      }
+      if (mr.state !== 'inactive') mr.stop();
+    });
+    capto.on('rec:pause', () => { if (mr.state === 'recording') mr.pause(); });
+    capto.on('rec:resume', () => { if (mr.state === 'paused') mr.resume(); });
+    mr.start(1000);
+    window.__t && __t('grabando');
+    await capto.invoke('rec:started', { mimeType, path, w: cw, h: ch, src: [settings.width, settings.height], audio });
+  } catch (e) {
+    cleanup.forEach((f) => { try { f(); } catch { /* */ } });
+    capto.send('rec:error', e.message || String(e));
+  }
+});
+</script>
+</body>
+</html>

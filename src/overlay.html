@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Capto</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  html, body { background: #000; overflow: hidden; cursor: crosshair; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #bar {
+    position: fixed; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 14px;
+    background: rgba(20, 21, 26, .96); border: 1px solid #ffffff1f; box-shadow: 0 14px 40px #000a, 0 0 0 1px #0007;
+    cursor: default; z-index: 5; color: #ecedf0;
+    opacity: 0; transform: translateY(6px) scale(.94); transform-origin: var(--ox, 100%) var(--oy, 0%); pointer-events: none;
+    transition: opacity .16s ease, transform .32s cubic-bezier(.2, .9, .25, 1.2);
+  }
+  #bar.show { opacity: 1; transform: none; pointer-events: auto; }
+  #bar .btn { height: 36px; border: 0; background: transparent; padding: 0 11px; border-radius: 9px; font-size: 13px; color: inherit; box-shadow: none; }
+  #bar .btn:hover { background: #ffffff16; transform: translateY(-1px); }
+  #bar .btn:active { transform: scale(.93); }
+  #bar .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  #bar .btn.primary:hover { background: var(--accent-2); box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 45%, transparent); }
+  #bar .btn.rec { background: #e5484d; color: #fff; }
+  #bar .btn.rec:hover { background: #f0585d; box-shadow: 0 6px 16px #e5484d66; }
+  #bar .btn.on { background: #ffffff1f; color: #fff; }
+  #bar .btn.off { color: #7d818b; }
+  #bar .btn.off svg { opacity: .7; }
+  #bar .sep { width: 1px; height: 22px; background: #ffffff1a; margin: 0 4px; }
+  #bar .btn { animation: barItem .32s cubic-bezier(.2, .9, .25, 1.2) backwards; }
+  @keyframes barItem { from { opacity: 0; transform: translateY(5px) scale(.9); } }
+  #hint {
+    position: fixed; top: 18px; left: 50%; padding: 8px 15px; border-radius: 999px;
+    background: rgba(16, 17, 20, .9); border: 1px solid #ffffff1a; color: #d6d8de; font-size: 12.5px; white-space: nowrap;
+    pointer-events: none; box-shadow: 0 8px 24px #0007; display: flex; gap: 8px; align-items: center;
+    transform: translate(-50%, -8px); opacity: 0; transition: opacity .2s ease, transform .35s cubic-bezier(.2, .9, .25, 1.2);
+  }
+  #hint.show { opacity: 1; transform: translate(-50%, 0); }
+  #hint b { color: #fff; font-weight: 600; }
+  #hint .flow { color: var(--accent-2); font-weight: 600; display: inline-flex; gap: 5px; align-items: center; }
+  #hint .flow svg { width: 14px; height: 14px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hint"></div>
+<div id="bar"></div>
+<script src="icons.js"></script>
+<script src="overlay.js"></script>
+</body>
+</html>

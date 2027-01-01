@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'">
+<link rel="stylesheet" href="common.css">
+<style>
+  html, body { background: transparent; overflow: hidden; }
+  .c { position: absolute; inset: 20px; border-radius: 50%; background: rgba(16, 17, 20, .82); display: grid; place-items: center; box-shadow: 0 10px 40px #0009; }
+  svg.ring { position: absolute; inset: 0; transform: rotate(-90deg); }
+  svg.ring circle { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; }
+  #n { font: 700 84px var(--font); color: #fff; animation: pop .9s var(--spring); }
+  @keyframes pop { 0% { transform: scale(.4); opacity: 0; } 30% { transform: scale(1.08); opacity: 1; } 80% { transform: scale(1); opacity: 1; } 100% { transform: scale(.85); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="c"><svg class="ring" viewBox="0 0 180 180"><circle id="ring" cx="90" cy="90" r="84"/></svg><div id="n"></div></div>
+<script src="theme.js"></script>
+<script>
+'use strict';
+const n = document.getElementById('n'), ring = document.getElementById('ring');
+const L = 2 * Math.PI * 84;
+ring.style.strokeDasharray = L;
+let iv = 0;
+capto.on('cd:start', ({ secs }) => {
+  clearInterval(iv);
+  let left = secs;
+  const show = () => { n.textContent = left; n.style.animation = 'none'; void n.offsetWidth; n.style.animation = ''; };
+  show();
+  ring.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: L }], { duration: secs * 1000, easing: 'linear', fill: 'forwards' });
+  iv = setInterval(() => { left--; if (left <= 0) return clearInterval(iv); show(); }, 1000);
+});
+</script>
+</body>
+</html>

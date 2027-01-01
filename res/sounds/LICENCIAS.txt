@@ -1,0 +1,6 @@
+Sonidos de Capto
+
+pirata.wav  — «arr», de OpenGameArt (https://opengameart.org/content/arr). Licencia CC0 (dominio público). Recortado.
+peo*.wav    — «Gastric Distress», de OpenGameArt (https://opengameart.org/content/gastric-distress). Licencia CC0 (dominio público). Tres fragmentos recortados y normalizados.
+
+El resto de sonidos se sintetizan al vuelo en src/toast.html.

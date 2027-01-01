@@ -1,0 +1,50 @@
+{
+  "name": "capto",
+  "productName": "Capto",
+  "version": "1.6.0",
+  "description": "Capturas de pantalla rápidas: región, ventana, grabación, OCR, editor y ocultado automático de datos sensibles.",
+  "main": "main.js",
+  "author": "Bandit Solutions",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "node icon.js && node native/build-helper.js && electron .",
+    "icon": "node icon.js",
+    "dist": "node icon.js && node native/build-helper.js && electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "solutions.bandit.capto",
+    "productName": "Capto",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "res/**/*",
+      "src/**/*",
+      "native/**/*"
+    ],
+    "asarUnpack": [
+      "native/**/*"
+    ],
+    "electronLanguages": [
+      "es",
+      "en-US"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Capto-Setup-${version}.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.2.3",
+    "electron-builder": "^26.18.0"
+  }
+}
